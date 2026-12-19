@@ -27,7 +27,10 @@ Este guia explica, passo a passo, como testar o **OperatorSilvio EA** no Testado
 2. Copie `OperatorSilvioEA.mq5` para a pasta `MQL5\Experts\`.
 3. Abra o arquivo no **MetaEditor** (tecla **F4** no MT5) e compile com **F7**.
 4. Confira a aba **Erros** do MetaEditor: precisa aparecer **0 errors**.
-5. Volte ao MT5, abra o **Navegador** (Ctrl+N), clique com o botão direito em **Expert Advisors** e escolha **Atualizar**.
+5. Volte ao MT5, abra o **Navegador** (Ctrl+N), clique com o botão direito em **Consultor expert** (Expert Advisors) e escolha **Atualizar**.
+6. O EA aparece **direto em "Consultor expert"**, abaixo das subpastas (Advisors, Examples, Free Robots etc.). Role a lista até o fim para vê-lo.
+
+> Confira se o arquivo foi copiado para a pasta certa: depois de compilar, `MQL5\Experts\` precisa conter `OperatorSilvioEA.mq5` **e** `OperatorSilvioEA.ex5`. Se o `.ex5` não existir, o EA não aparece no Navegador nem no testador.
 
 > **Importante:** o testador usa o arquivo compilado (`.ex5`), não o `.mq5`. Sempre que o código mudar (por exemplo, depois de um `git pull`), copie o arquivo de novo e recompile antes de testar.
 
@@ -241,7 +244,7 @@ Preencha uma linha por par e cenário:
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
-| EA não aparece na lista do testador | Não compilado ou Navegador desatualizado | Compile com F7 e atualize o Navegador |
+| EA não aparece no Navegador nem no testador | Arquivo fora de `MQL5\Experts\`, não compilado (sem `.ex5`) ou Navegador desatualizado | Confira a pasta pelo menu **Arquivo → Abrir Pasta de Dados**, compile com F7, atualize o Navegador e role até o fim de "Consultor expert" |
 | Teste termina na hora com "parâmetros incorretos" | Input inválido (ex.: `InpFibMin >= InpFibMax`, `InpConfFibMin >= InpConfFibMax`) | Veja a mensagem no Diário e corrija o parâmetro |
 | Nenhuma operação | Filtros muito restritivos, horário fora da sessão ou spread acima de `InpMaxSpreadPts` | Consulte o resumo `[PFT]` no Diário para ver qual filtro está barrando |
 | Teste muito lento | Ticks reais em período longo, ou modo visual ligado | Desligue o modo visual; para testes exploratórios use "OHLC em M1" e confirme depois com ticks reais |
