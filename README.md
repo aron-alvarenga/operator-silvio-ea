@@ -47,7 +47,7 @@ Uso no EA:
 - **Stop Loss:** além do extremo do recuo, com folga de `InpSLBufferATR` x ATR. Limitado entre `InpMinSLATR` e `InpMaxSLATR` x ATR. Se o SL estrutural passar do máximo, a operação é ignorada.
 - **Take Profit:** `InpRR` x a distância do SL (padrão 1,5).
 - SL e TP são **sempre enviados junto com a ordem**.
-- **Breakeven (opcional):** quando o preço percorre `InpBEPctOfTP`% do caminho até o TP, o SL vai para o preço de entrada mais uma pequena folga.
+- **Breakeven (opcional):** quando o preço percorre `InpBEPctOfTP`% do caminho até o TP, o SL vai para o preço de entrada mais uma pequena folga. A modificação só é enviada se respeitar o stops level e o freeze level da corretora (em relação ao SL atual, ao TP atual e ao novo SL). Se for recusada, o EA espera `InpBERetrySecs` segundos antes de tentar de novo.
 
 ---
 
@@ -123,6 +123,7 @@ O tamanho do lote é calculado automaticamente a partir do risco e da distância
 | `InpUseBE` | true |
 | `InpBEPctOfTP` | 60 |
 | `InpBEOffsetPts` | 10 |
+| `InpBERetrySecs` | 10 |
 
 ### Proteções
 | Parâmetro | Padrão |
