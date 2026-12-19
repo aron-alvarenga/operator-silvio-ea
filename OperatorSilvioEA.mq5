@@ -59,6 +59,7 @@ input double InpRR              = 1.5;    // Take profit = RR x distancia do SL
 input bool   InpUseBE           = true;   // Mover SL para o ponto de entrada
 input double InpBEPctOfTP       = 60.0;   // ...quando atingir X% do caminho ate o TP
 input int    InpBEOffsetPts     = 10;     // Folga do breakeven (pontos)
+input int    InpBERetrySecs     = 10;     // Espera apos falha ao mover SL (segundos)
 
 input group "=== Protecoes ==="
 input double InpMaxDailyLossPct = 2.0;    // Perda diaria maxima (% do saldo)
@@ -75,6 +76,8 @@ CTrade   trade;
 int      hE1 = INVALID_HANDLE, hE2 = INVALID_HANDLE, hE3 = INVALID_HANDLE, hE4 = INVALID_HANDLE, hATR = INVALID_HANDLE;
 datetime g_lastBar = 0;
 datetime g_lastLeg = 0;
+ulong    g_beFailTicket = 0;   // ultima posicao cuja modificacao para breakeven falhou
+datetime g_beFailTime   = 0;   // momento da falha (para aguardar antes de tentar de novo)
 
 struct Pivots
 {
@@ -503,24 +506,49 @@ void ManageBreakeven()
       double tp   = PositionGetDouble(POSITION_TP);
       if(sl <= 0 || tp <= 0) continue;
 
+      // falhou ha pouco: aguarda antes de reenviar (evita pedido recusado a cada tick)
+      if(tk == g_beFailTicket && TimeCurrent() - g_beFailTime < InpBERetrySecs) continue;
+
       double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
       double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
-      double stopsLvl = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
+      double stopsLvl  = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
+      double freezeLvl = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL) * _Point;
+      double minNewSL  = MathMax(stopsLvl, freezeLvl);
       long type = PositionGetInteger(POSITION_TYPE);
 
+      double newSL = 0;
+      bool   send  = false;
       if(type == POSITION_TYPE_BUY)
       {
-         double need  = (tp - open) * InpBEPctOfTP / 100.0;
-         double newSL = NormalizeDouble(open + InpBEOffsetPts * _Point, _Digits);
-         if(bid - open >= need && sl < newSL && bid - newSL > stopsLvl)
-            trade.PositionModify(tk, newSL, tp);
+         double need = (tp - open) * InpBEPctOfTP / 100.0;
+         newSL = NormalizeDouble(open + InpBEOffsetPts * _Point, _Digits);
+         send  = (bid - open >= need && sl < newSL &&
+                  bid - newSL > minNewSL &&   // novo SL: stops level e freeze level
+                  bid - sl > freezeLvl &&     // SL atual fora da zona de congelamento
+                  tp - bid > freezeLvl);      // TP atual (reenviado) fora da zona de congelamento
       }
       else if(type == POSITION_TYPE_SELL)
       {
-         double need  = (open - tp) * InpBEPctOfTP / 100.0;
-         double newSL = NormalizeDouble(open - InpBEOffsetPts * _Point, _Digits);
-         if(open - ask >= need && sl > newSL && newSL - ask > stopsLvl)
-            trade.PositionModify(tk, newSL, tp);
+         double need = (open - tp) * InpBEPctOfTP / 100.0;
+         newSL = NormalizeDouble(open - InpBEOffsetPts * _Point, _Digits);
+         send  = (open - ask >= need && sl > newSL &&
+                  newSL - ask > minNewSL &&
+                  sl - ask > freezeLvl &&
+                  ask - tp > freezeLvl);
+      }
+      if(!send) continue;
+
+      if(trade.PositionModify(tk, newSL, tp))
+      {
+         if(tk == g_beFailTicket) g_beFailTicket = 0;
+         Log("Breakeven aplicado: SL " + DoubleToString(newSL, _Digits));
+      }
+      else
+      {
+         g_beFailTicket = tk;
+         g_beFailTime   = TimeCurrent();
+         Log(StringFormat("Falha ao mover SL para breakeven (retcode %u: %s). Nova tentativa em %d s.",
+                          trade.ResultRetcode(), trade.ResultRetcodeDescription(), InpBERetrySecs));
       }
    }
 }
