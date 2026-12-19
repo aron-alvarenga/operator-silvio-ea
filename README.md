@@ -140,6 +140,8 @@ O tamanho do lote é calculado automaticamente a partir do risco e da distância
 
 ## Como testar
 
+> Guia completo, passo a passo, com leitura dos resultados e a bateria comparativa dos filtros: [docs/BACKTEST.md](docs/BACKTEST.md).
+
 1. **Strategy Tester** (Ctrl+R): selecione o EA, EURUSD ou GBPUSD, M15.
 2. Modelagem: **Cada tick baseado em ticks reais**.
 3. Período: pelo menos 1 a 2 anos.
