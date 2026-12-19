@@ -36,7 +36,7 @@ Os níveis são calculados a partir do candle D1 anterior:
 Uso no EA:
 - **Viés (ligado por padrão):** compra só com fechamento acima do topo do CPR, venda só abaixo da base do CPR.
 - **Largura do CPR (desligado por padrão):** só opera se o CPR for estreito em relação ao range do dia anterior. No Pivot Boss, CPR estreito sugere dia de tendência.
-- **Confluência (desligada por padrão):** exige que a zona de Fibonacci (38,2% a 61,8%) coincida com algum nível de pivô (P, TC, BC, H3, L3, H4, L4).
+- **Confluência (desligada por padrão):** exige que a zona de Fibonacci da confluência (`InpConfFibMin` a `InpConfFibMax`, padrão 38,2% a 61,8%) coincida com algum nível de pivô (P, TC, BC, H3, L3, H4, L4), com tolerância de `InpConfluenceATR` x ATR. Essa faixa é independente da faixa de entrada (`InpFibMin`/`InpFibMax`) e, por padrão, mais estreita que ela.
 
 ### 5. Gatilho de entrada
 - **Compra:** candle fechado de alta, com fechamento acima da EMA 8.
@@ -111,6 +111,7 @@ O tamanho do lote é calculado automaticamente a partir do risco e da distância
 | `InpMaxCPRWidth` | 0,35 | Largura máxima do CPR (fração do range de ontem) |
 | `InpUseConfluence` | false | Exige confluência Fibonacci x pivô |
 | `InpConfluenceATR` | 0,3 | Tolerância da confluência (x ATR) |
+| `InpConfFibMin` / `InpConfFibMax` | 0,382 / 0,618 | Faixa de recuo usada na confluência (precisa ficar entre 0 e 1, com mínimo < máximo) |
 
 ### Risco e saídas
 | Parâmetro | Padrão |
