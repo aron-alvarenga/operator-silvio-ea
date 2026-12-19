@@ -79,6 +79,50 @@ datetime g_lastLeg = 0;
 ulong    g_beFailTicket = 0;   // ultima posicao cuja modificacao para breakeven falhou
 datetime g_beFailTime   = 0;   // momento da falha (para aguardar antes de tentar de novo)
 
+//--- contadores de diagnostico (impressos no OnDeinit)
+enum ENUM_STAT
+{
+   ST_BARS,          // barras novas avaliadas
+   ST_HAS_POS,       // ja havia posicao aberta
+   ST_BLOCKED,       // bloqueado por protecoes (sessao, spread, perda diaria, max. operacoes)
+   ST_NO_DATA,       // dados/indicadores indisponiveis
+   ST_TREND,         // EMAs sem alinhamento de tendencia
+   ST_NO_SWING,      // swings/perna nao encontrados
+   ST_LEG_DIR,       // perna contra a tendencia
+   ST_LEG_OLD,       // perna mais antiga que InpMaxBarsSinceLeg
+   ST_LEG_USED,      // perna ja operada
+   ST_LEG_SMALL,     // perna menor que InpMinLegATR
+   ST_PULLBACK_WIN,  // sem barras suficientes para o recuo
+   ST_NO_PIVOTS,     // pivos indisponiveis
+   ST_CPR_WIDTH,     // CPR largo (InpUseCPRWidth)
+   ST_FIB_NOT_REACHED, // recuo nao chegou a InpFibMin
+   ST_FIB_TOO_DEEP,  // recuo passou de InpFibMax
+   ST_TRIGGER,       // candle de gatilho invalido
+   ST_PIVOT_BIAS,    // contra o vies do CPR (InpUsePivotBias)
+   ST_CONFLUENCE,    // sem confluencia com pivo (InpUseConfluence)
+   ST_SL_MAX,        // SL estrutural acima de InpMaxSLATR
+   ST_LOT_MIN,       // lote abaixo do minimo da corretora
+   ST_MARGIN,        // margem livre insuficiente
+   ST_ORDER_FAIL,    // falha ao enviar ordem
+   ST_ORDER_OK,      // ordens enviadas
+   ST_COUNT
+};
+string g_statName[ST_COUNT] =
+{
+   "Barras novas avaliadas", "Ja havia posicao aberta", "Bloqueado por protecoes",
+   "Dados/indicadores indisponiveis", "Sem tendencia (EMAs)", "Swing/perna nao encontrados",
+   "Perna contra a tendencia", "Perna antiga (InpMaxBarsSinceLeg)", "Perna ja operada",
+   "Perna pequena (InpMinLegATR)", "Sem barras para o recuo", "Pivos indisponiveis",
+   "CPR largo (InpUseCPRWidth)", "Recuo nao chegou (InpFibMin)", "Recuo profundo (InpFibMax)",
+   "Gatilho invalido", "Contra o vies do CPR (InpUsePivotBias)", "Sem confluencia (InpUseConfluence)",
+   "SL acima do maximo (InpMaxSLATR)", "Lote abaixo do minimo", "Margem insuficiente",
+   "Falha ao enviar ordem", "Ordens enviadas"
+};
+int g_stat[ST_COUNT];
+
+void Count(ENUM_STAT st) { g_stat[st]++; }
+#define REJECT(st) { Count(st); return; }
+
 struct Pivots
 {
    double P, TC, BC, H3, L3, H4, L4, range;
@@ -121,6 +165,7 @@ int OnInit()
       return INIT_FAILED;
    }
 
+   ArrayInitialize(g_stat, 0);
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpSlippagePts);
    trade.SetTypeFillingBySymbol(_Symbol);
@@ -133,6 +178,18 @@ void OnDeinit(const int reason)
    int h[5] = {hE1, hE2, hE3, hE4, hATR};
    for(int i = 0; i < 5; i++)
       if(h[i] != INVALID_HANDLE) IndicatorRelease(h[i]);
+   PrintStats();
+}
+
+//+------------------------------------------------------------------+
+//| Resumo de diagnostico: onde os sinais foram descartados           |
+//+------------------------------------------------------------------+
+void PrintStats()
+{
+   Print("[PFT] ===== Resumo de sinais (", _Symbol, " ", EnumToString(InpTF), ") =====");
+   for(int i = 0; i < ST_COUNT; i++)
+      Print(StringFormat("[PFT] %-42s %d", g_statName[i], g_stat[i]));
+   Print("[PFT] ==============================================");
 }
 
 //+------------------------------------------------------------------+
@@ -141,8 +198,9 @@ void OnTick()
    if(InpUseBE) ManageBreakeven();
 
    if(!IsNewBar()) return;
-   if(HasPosition()) return;
-   if(!TradingAllowed()) return;
+   Count(ST_BARS);
+   if(HasPosition()) REJECT(ST_HAS_POS);
+   if(!TradingAllowed()) REJECT(ST_BLOCKED);
    CheckSignal();
 }
 
@@ -234,18 +292,18 @@ void CheckSignal()
 
    MqlRates r[];
    ArraySetAsSeries(r, true);
-   if(CopyRates(_Symbol, InpTF, 0, need, r) < need) return;
+   if(CopyRates(_Symbol, InpTF, 0, need, r) < need) REJECT(ST_NO_DATA);
 
    double e1[], e2[], e3[], e4[], at[];
    if(!Buf(hE1, 3, e1) || !Buf(hE2, 3, e2) || !Buf(hE3, 3, e3) || !Buf(hE4, 3, e4) || !Buf(hATR, 3, at))
-      return;
+      REJECT(ST_NO_DATA);
 
    double a = at[1];
-   if(a <= 0) return;
+   if(a <= 0) REJECT(ST_NO_DATA);
 
    bool up = (e1[1] > e2[1] && e2[1] > e3[1] && e3[1] > e4[1] && r[1].close > e4[1]);
    bool dn = (e1[1] < e2[1] && e2[1] < e3[1] && e3[1] < e4[1] && r[1].close < e4[1]);
-   if(!up && !dn) return;
+   if(!up && !dn) REJECT(ST_TREND);
 
    //--- swings mais recentes
    int idxH = -1, idxL = -1;
@@ -254,7 +312,7 @@ void CheckSignal()
       if(idxH < 0 && IsSwingHigh(r, i, s)) idxH = i;
       if(idxL < 0 && IsSwingLow(r, i, s))  idxL = i;
    }
-   if(idxH < 0 || idxL < 0) return;
+   if(idxH < 0 || idxL < 0) REJECT(ST_NO_SWING);
 
    //--- perna de impulso: do swing oposto anterior ate o swing mais recente
    bool longLeg;
@@ -273,29 +331,29 @@ void CheckSignal()
       for(int i = idxL + 1; i <= InpLookback; i++)
          if(IsSwingHigh(r, i, s)) { startIdx = i; break; }
    }
-   if(startIdx < 0) return;
-   if(longLeg && !up) return;
-   if(!longLeg && !dn) return;
-   if(endIdx > InpMaxBarsSinceLeg) return;
+   if(startIdx < 0) REJECT(ST_NO_SWING);
+   if(longLeg && !up) REJECT(ST_LEG_DIR);
+   if(!longLeg && !dn) REJECT(ST_LEG_DIR);
+   if(endIdx > InpMaxBarsSinceLeg) REJECT(ST_LEG_OLD);
 
    datetime legKey = r[endIdx].time;
-   if(legKey == g_lastLeg) return;   // ja operou esta perna
+   if(legKey == g_lastLeg) REJECT(ST_LEG_USED);   // ja operou esta perna
 
    double legH, legL;
    if(longLeg) { legH = r[endIdx].high; legL = r[startIdx].low; }
    else        { legL = r[endIdx].low;  legH = r[startIdx].high; }
    double range = legH - legL;
-   if(range < InpMinLegATR * a) return;
+   if(range < InpMinLegATR * a) REJECT(ST_LEG_SMALL);
 
    int n = MathMin(InpPullbackBars, endIdx - 1);
-   if(n < 1) return;
+   if(n < 1) REJECT(ST_PULLBACK_WIN);
 
    Pivots pv;
    bool havePv = GetPivots(pv);
-   if((InpUsePivotBias || InpUseCPRWidth || InpUseConfluence) && !havePv) return;
+   if((InpUsePivotBias || InpUseCPRWidth || InpUseConfluence) && !havePv) REJECT(ST_NO_PIVOTS);
 
    if(InpUseCPRWidth && pv.range > 0)
-      if(MathAbs(pv.TC - pv.BC) > InpMaxCPRWidth * pv.range) return;
+      if(MathAbs(pv.TC - pv.BC) > InpMaxCPRWidth * pv.range) REJECT(ST_CPR_WIDTH);
 
    double tol = InpConfluenceATR * a;
 
@@ -309,14 +367,14 @@ void CheckSignal()
       double lowRecent = r[1].low;
       for(int k = 2; k <= n; k++) lowRecent = MathMin(lowRecent, r[k].low);
 
-      if(lowRecent > lvMin) return;   // nao chegou na zona
-      if(lowSince  < lvMax) return;   // recuou demais
+      if(lowRecent > lvMin) REJECT(ST_FIB_NOT_REACHED);   // nao chegou na zona
+      if(lowSince  < lvMax) REJECT(ST_FIB_TOO_DEEP);      // recuou demais
 
-      if(!(r[1].close > r[1].open && r[1].close > e1[1])) return;   // gatilho
+      if(!(r[1].close > r[1].open && r[1].close > e1[1])) REJECT(ST_TRIGGER);   // gatilho
 
-      if(InpUsePivotBias && r[1].close <= MathMax(pv.TC, pv.BC)) return;
+      if(InpUsePivotBias && r[1].close <= MathMax(pv.TC, pv.BC)) REJECT(ST_PIVOT_BIAS);
       if(InpUseConfluence &&
-         !PivotInZone(pv, legH - InpConfFibMax * range, legH - InpConfFibMin * range, tol)) return;
+         !PivotInZone(pv, legH - InpConfFibMax * range, legH - InpConfFibMin * range, tol)) REJECT(ST_CONFLUENCE);
 
       double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
       double slDist = ask - (lowSince - InpSLBufferATR * a);
@@ -334,14 +392,14 @@ void CheckSignal()
       double highRecent = r[1].high;
       for(int k = 2; k <= n; k++) highRecent = MathMax(highRecent, r[k].high);
 
-      if(highRecent < lvMin) return;
-      if(highSince  > lvMax) return;
+      if(highRecent < lvMin) REJECT(ST_FIB_NOT_REACHED);
+      if(highSince  > lvMax) REJECT(ST_FIB_TOO_DEEP);
 
-      if(!(r[1].close < r[1].open && r[1].close < e1[1])) return;
+      if(!(r[1].close < r[1].open && r[1].close < e1[1])) REJECT(ST_TRIGGER);
 
-      if(InpUsePivotBias && r[1].close >= MathMin(pv.TC, pv.BC)) return;
+      if(InpUsePivotBias && r[1].close >= MathMin(pv.TC, pv.BC)) REJECT(ST_PIVOT_BIAS);
       if(InpUseConfluence &&
-         !PivotInZone(pv, legL + InpConfFibMin * range, legL + InpConfFibMax * range, tol)) return;
+         !PivotInZone(pv, legL + InpConfFibMin * range, legL + InpConfFibMax * range, tol)) REJECT(ST_CONFLUENCE);
 
       double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
       double slDist = (highSince + InpSLBufferATR * a) - bid;
@@ -363,7 +421,7 @@ void OpenTrade(bool isBuy, double slDist, double atr)
    if(slDist > InpMaxSLATR * atr)
    {
       Log("SL estrutural maior que o maximo permitido. Operacao ignorada.");
-      return;
+      REJECT(ST_SL_MAX);
    }
    slDist = MathMax(slDist, minDist);
    double tpDist = MathMax(slDist * InpRR, minDist);
@@ -380,10 +438,16 @@ void OpenTrade(bool isBuy, double slDist, double atr)
    bool ok = isBuy ? trade.Buy(lots, _Symbol, 0, sl, tp, InpComment)
                    : trade.Sell(lots, _Symbol, 0, sl, tp, InpComment);
    if(ok)
+   {
+      Count(ST_ORDER_OK);
       Log(StringFormat("Ordem enviada: %s %.2f lotes | SL %s | TP %s",
                        isBuy ? "BUY" : "SELL", lots, DoubleToString(sl, _Digits), DoubleToString(tp, _Digits)));
+   }
    else
+   {
+      Count(ST_ORDER_FAIL);
       Log("Falha ao enviar ordem: " + trade.ResultRetcodeDescription());
+   }
 }
 
 //+------------------------------------------------------------------+
@@ -407,6 +471,7 @@ double CalcLots(double slDist, bool isBuy, double price)
    if(lots < minL)
    {
       Log("Lote calculado abaixo do minimo da corretora (risco ficaria acima do configurado). Ignorado.");
+      Count(ST_LOT_MIN);
       return 0;
    }
    lots = MathMin(lots, maxL);
@@ -419,6 +484,7 @@ double CalcLots(double slDist, bool isBuy, double price)
       if(margin > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.9)
       {
          Log("Margem livre insuficiente.");
+         Count(ST_MARGIN);
          return 0;
       }
    }
