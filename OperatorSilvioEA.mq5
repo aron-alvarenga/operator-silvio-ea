@@ -47,6 +47,8 @@ input bool   InpUseCPRWidth     = false;  // So opera se CPR estreito (dia de te
 input double InpMaxCPRWidth     = 0.35;   // Largura max. do CPR (fracao do range de ontem)
 input bool   InpUseConfluence   = false;  // Zona Fib deve coincidir com um nivel de pivo
 input double InpConfluenceATR   = 0.3;    // Tolerancia da confluencia (x ATR)
+input double InpConfFibMin      = 0.382;  // Zona de confluencia: recuo minimo
+input double InpConfFibMax      = 0.618;  // Zona de confluencia: recuo maximo
 
 input group "=== Risco / Saidas ==="
 input double InpRiskPct         = 0.5;    // Risco por operacao (% do saldo)
@@ -98,8 +100,13 @@ int OnInit()
       Print("Parametros de Fibonacci/swing invalidos.");
       return INIT_PARAMETERS_INCORRECT;
    }
+   if(InpConfFibMin <= 0.0 || InpConfFibMax >= 1.0 || InpConfFibMin >= InpConfFibMax)
+   {
+      Print("Faixa de Fibonacci da confluencia invalida (0 < min < max < 1).");
+      return INIT_PARAMETERS_INCORRECT;
+   }
 
-   hE1  = iMA(_Symbol, InpTF, InpEMA1, 0, MODE_EMA, PRICE_CLOSE);
+   hE1 = iMA(_Symbol, InpTF, InpEMA1, 0, MODE_EMA, PRICE_CLOSE);
    hE2  = iMA(_Symbol, InpTF, InpEMA2, 0, MODE_EMA, PRICE_CLOSE);
    hE3  = iMA(_Symbol, InpTF, InpEMA3, 0, MODE_EMA, PRICE_CLOSE);
    hE4  = iMA(_Symbol, InpTF, InpEMA4, 0, MODE_EMA, PRICE_CLOSE);
@@ -306,7 +313,7 @@ void CheckSignal()
 
       if(InpUsePivotBias && r[1].close <= MathMax(pv.TC, pv.BC)) return;
       if(InpUseConfluence &&
-         !PivotInZone(pv, legH - 0.618 * range, legH - 0.382 * range, tol)) return;
+         !PivotInZone(pv, legH - InpConfFibMax * range, legH - InpConfFibMin * range, tol)) return;
 
       double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
       double slDist = ask - (lowSince - InpSLBufferATR * a);
@@ -331,7 +338,7 @@ void CheckSignal()
 
       if(InpUsePivotBias && r[1].close >= MathMin(pv.TC, pv.BC)) return;
       if(InpUseConfluence &&
-         !PivotInZone(pv, legL + 0.382 * range, legL + 0.618 * range, tol)) return;
+         !PivotInZone(pv, legL + InpConfFibMin * range, legL + InpConfFibMax * range, tol)) return;
 
       double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
       double slDist = (highSince + InpSLBufferATR * a) - bid;
