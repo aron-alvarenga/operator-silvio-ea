@@ -147,6 +147,12 @@ O tamanho do lote é calculado automaticamente a partir do risco e da distância
 5. Depois do backtest, rode em **conta demo** por algumas semanas.
 6. Só então use conta real, com lote mínimo (`InpRiskPct` baixo).
 
+### Resumo de sinais descartados
+
+Ao final de cada backtest (ou quando o EA é removido do gráfico), o EA imprime no **Diário** um resumo com prefixo `[PFT]` mostrando quantas vezes cada filtro descartou um sinal: tendência, perna, Fibonacci, gatilho, viés do CPR, largura do CPR, confluência, SL máximo, lote, margem e ordens enviadas. O resumo aparece mesmo com `InpVerbose = false`.
+
+Use esse resumo para comparar configurações: ele mostra qual filtro está segurando mais entradas. Os filtros são avaliados em sequência, então cada sinal descartado é contado só no **primeiro** filtro que o barrou.
+
 **Cuidados com otimização:** ajuste poucos parâmetros por vez (por exemplo `InpRR`, horário e `InpMinLegATR`). Otimizar muitos parâmetros juntos tende a ajustar o EA ao passado e piorar o resultado no futuro. Valide sempre em um período diferente do usado na otimização.
 
 ---
